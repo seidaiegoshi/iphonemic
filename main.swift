@@ -8,6 +8,7 @@ struct InputDevice {
     let id: AudioDeviceID
     let name: String
     let isIPhone: Bool
+    let isBuiltIn: Bool
 }
 
 enum Audio {
@@ -48,7 +49,8 @@ enum Audio {
             let transport = uint32(id, kAudioDevicePropertyTransportType)
             let isIPhone = transport == kAudioDeviceTransportTypeContinuityCaptureWired
                 || transport == kAudioDeviceTransportTypeContinuityCaptureWireless
-            return InputDevice(id: id, name: name, isIPhone: isIPhone)
+            return InputDevice(id: id, name: name, isIPhone: isIPhone,
+                               isBuiltIn: transport == kAudioDeviceTransportTypeBuiltIn)
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -102,38 +104,52 @@ enum Icon {
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var requested: AudioDeviceID?
+    /// iPhone に切り替える前に使っていたマイク(「戻す」の行き先)
+    private var previous: AudioDeviceID?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
-        updateIcon()
-        Audio.onChange(kAudioHardwarePropertyDefaultInputDevice) { [weak self] in self?.updateIcon() }
-        Audio.onChange(kAudioHardwarePropertyDevices) { [weak self] in self?.updateIcon() }
+        refresh()
+        Audio.onChange(kAudioHardwarePropertyDefaultInputDevice) { [weak self] in self?.refresh() }
+        Audio.onChange(kAudioHardwarePropertyDevices) { [weak self] in self?.refresh() }
         registerHotKey()
     }
 
-    private func updateIcon() {
+    private func refresh() {
         let current = Audio.inputDevices().first { $0.id == Audio.defaultInput }
+        if let current, !current.isIPhone { previous = current.id }
         item.button?.image = Icon.statusBar(iPhoneActive: current?.isIPhone == true)
         item.button?.toolTip = current.map { "入力: \($0.name)" }
+    }
+
+    /// 切り替え先は iPhone と「元のマイク」の2つだけ
+    private func targets() -> (iPhone: InputDevice?, original: InputDevice?) {
+        let devices = Audio.inputDevices()
+        let others = devices.filter { !$0.isIPhone }
+        let original = others.first { $0.id == previous } ?? others.first { $0.isBuiltIn } ?? others.first
+        return (devices.first { $0.isIPhone }, original)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let current = Audio.defaultInput
-        menu.addItem(.sectionHeader(title: "入力デバイス"))
-        for device in Audio.inputDevices() {
+        let (iPhone, original) = targets()
+        for device in [iPhone, original].compactMap({ $0 }) {
             let entry = menu.addItem(withTitle: device.name, action: #selector(pick(_:)), keyEquivalent: "")
             entry.target = self
             entry.tag = Int(device.id)
             entry.image = Icon.symbol(device.isIPhone ? "iphone" : "mic.fill")
             entry.state = device.id == current ? .on : .off
         }
+        if iPhone == nil {
+            menu.insertItem(withTitle: "iPhone が見つかりません", action: nil, keyEquivalent: "", at: 0)
+        }
         menu.addItem(.separator())
-        let next = menu.addItem(withTitle: "次のマイクに切り替え", action: #selector(switchToNext), keyEquivalent: "m")
-        next.keyEquivalentModifierMask = [.control, .option]
-        next.target = self
+        let toggle = menu.addItem(withTitle: "切り替え", action: #selector(toggle), keyEquivalent: "m")
+        toggle.keyEquivalentModifierMask = [.control, .option]
+        toggle.target = self
         menu.addItem(withTitle: "終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
     }
 
@@ -141,11 +157,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         select(AudioDeviceID(sender.tag))
     }
 
-    @objc private func switchToNext() {
-        let devices = Audio.inputDevices()
-        guard !devices.isEmpty else { return NSSound.beep() }
-        let index = devices.firstIndex { $0.id == Audio.defaultInput } ?? -1
-        select(devices[(index + 1) % devices.count].id)
+    @objc private func toggle() {
+        let (iPhone, original) = targets()
+        let target = Audio.defaultInput == iPhone?.id ? original : iPhone
+        guard let target else { return NSSound.beep() }
+        select(target.id)
     }
 
     private func select(_ id: AudioDeviceID) {
@@ -161,7 +177,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func registerHotKey() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
-            Unmanaged<App>.fromOpaque(context!).takeUnretainedValue().switchToNext()
+            Unmanaged<App>.fromOpaque(context!).takeUnretainedValue().toggle()
             return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
 
