@@ -34,26 +34,30 @@ iPhone XR 以降(iOS 16 以降)。Mac 側の条件は次の「アプリの導入
 
 ## 2. アプリの導入
 
-必要なもの:
+Apple シリコンの Mac、macOS 14 以降で使える。
 
-- Apple シリコンの Mac、macOS 14 以降
-- Command Line Tools(無ければ `xcode-select --install` で入れる。Xcode 本体は不要)
+1. [Releases](https://github.com/seidaiegoshi/iphonemic/releases/latest) から **iphonemic.zip** をダウンロードして開く
+2. 出てきた **iphonemic** を「アプリケーション」フォルダに移し、ダブルクリックする
+3. 初回は「開けない」という警告が出るので、いったん閉じる
+4. **システム設定 → プライバシーとセキュリティ** を下にスクロールし、iphonemic の **「このまま開く」** を押す
 
-ダウンロードする:
+警告が出るのは、Apple の審査(公証)を受けていないアプリだから。許可は最初の1回だけでよい。
+
+**Mac の起動時に自動で立ち上げる**: システム設定 → 一般 → ログイン項目と機能拡張 の「ログイン時に開く」に iphonemic を追加する。
+
+**更新する**: メニューの「終了」でアプリを止め、新しい zip の中身で置き換える。初回と同じ許可がもう一度必要になることがある。
+
+### 自分でビルドする場合
+
+Command Line Tools が必要(無ければ `xcode-select --install`。Xcode 本体は不要)。自分でビルドしたアプリには、上の警告は出ない。
 
 ```bash
-git clone git@github.com:seidaiegoshi/iphonemic.git && cd iphonemic
+git clone https://github.com/seidaiegoshi/iphonemic.git && cd iphonemic
 ```
-
-ビルドして「アプリケーション」フォルダに入れ、起動する:
 
 ```bash
 ./build.sh && cp -R build/iphonemic.app /Applications/ && open /Applications/iphonemic.app
 ```
-
-**Mac の起動時に自動で立ち上げる**: システム設定 → 一般 → ログイン項目と機能拡張 の「ログイン時に開く」に iphonemic を追加する。
-
-**更新する**: メニューの「終了」でアプリを止め、`git pull` してから、もう一度ビルドのコマンドを実行する。
 
 ## 3. 使い方
 
@@ -109,7 +113,7 @@ iPhone の画面で「接続解除」を押した後は一覧から消える。�
 
 - マイクの音は扱わない。変えるのは「どのマイクを使うか」という macOS の設定だけで、マイクやアクセシビリティの許可も求めない
 - 通信もファイルの読み書きもしない。外部のライブラリも使わない
-- 配布用の署名はしていない。自分の Mac でビルドして使う前提
+- Apple の公証は受けていない。気になる場合は、ソースを読んで自分でビルドできる
 
 ## 参考(Apple 公式)
 
